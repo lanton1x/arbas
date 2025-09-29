@@ -1,0 +1,63 @@
+services:
+  # Main RBAS API
+  rbas-api:
+    build: .
+    ports:
+      - '3002:3000'
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=${NODE_ENV:-development}
+      - DATABASE_URL=postgresql://rbas:rbas_password@postgres:5432/rbas_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS}
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    networks:
+      - rbas-network
+    # Remove the following volumes setting in production
+    volumes:
+      - .:/arbas
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=rbas_db
+      - POSTGRES_USER=rbas
+      - POSTGRES_PASSWORD=rbas_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - '5432:5432'
+    restart: unless-stopped
+    networks:
+      - rbas-network
+    healthcheck: # Add a healthcheck
+      test: ['CMD-SHELL', 'pg_isready -U rbas -d rbas_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis for caching and sessions
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - rbas-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  rbas-network:
+    driver: bridge

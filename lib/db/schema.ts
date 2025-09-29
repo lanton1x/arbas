@@ -1,0 +1,217 @@
+// Applications table
+export const applications = pgTable('applications', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Application-Organization mapping table
+export const applicationOrganizations = pgTable('application_organizations', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  applicationId: text('application_id')
+    .notNull()
+    .references(() => applications.id, { onDelete: 'cascade' }),
+  organizationId: text('organization_id')
+    .notNull()
+    .references(() => organizations.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+import { pgTable, text, boolean, timestamp, json } from 'drizzle-orm/pg-core';
+import { relations } from 'drizzle-orm';
+
+// Users table
+export const users = pgTable('users', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  email: text('email').notNull().unique(), // This is now the username/identifier
+  recoveryEmail: text('recovery_email'), // Optional, for recovery
+  firstName: text('first_name'),
+  lastName: text('last_name'),
+  passwordHash: text('password_hash').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  totpSecret: text('totp_secret'),
+  is2FAEnabled: boolean('is_2fa_enabled').notNull().default(false),
+  isSuperAdmin: boolean('is_superadmin').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Organizations table
+export const organizations = pgTable('organizations', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  domain: text('domain').unique(),
+  description: text('description'),
+  settings: json('settings').notNull().default({}),
+  creatorId: text('creator_id')
+    .notNull()
+    .references(() => users.id),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Organization members table
+export const organizationMembers = pgTable('organization_members', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  organizationId: text('organization_id')
+    .notNull()
+    .references(() => organizations.id, { onDelete: 'cascade' }),
+  joinedAt: timestamp('joined_at').notNull().defaultNow(),
+  isActive: boolean('is_active').notNull().default(true),
+});
+
+// Roles table
+export const roles = pgTable('roles', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull().unique(),
+  description: text('description'),
+  organizationId: text('organization_id').references(() => organizations.id, {
+    onDelete: 'cascade',
+  }),
+  isSystemRole: boolean('is_system_role').notNull().default(false),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+// Permissions table
+export const permissions = pgTable('permissions', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  resource: text('resource').notNull(), // users, projects, settings
+  action: text('action').notNull(), // create, read, update, delete
+  scope: text('scope').notNull(), // organization, project, own
+  description: text('description'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+});
+
+// Role permissions junction table
+export const rolePermissions = pgTable('role_permissions', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  roleId: text('role_id')
+    .notNull()
+    .references(() => roles.id, { onDelete: 'cascade' }),
+  permissionId: text('permission_id')
+    .notNull()
+    .references(() => permissions.id, { onDelete: 'cascade' }),
+});
+
+// Role members junction table
+export const roleMembers = pgTable('role_members', {
+  id: text('id')
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  organizationMemberId: text('organization_member_id').references(
+    () => organizationMembers.id,
+    { onDelete: 'cascade' }
+  ),
+  roleId: text('role_id')
+    .notNull()
+    .references(() => roles.id, { onDelete: 'cascade' }),
+});
+
+// Relations
+export const usersRelations = relations(users, ({ many, one }) => ({
+  organizationMembers: many(organizationMembers),
+  createdOrganizations: many(organizations),
+}));
+
+export const organizationsRelations = relations(
+  organizations,
+  ({ many, one }) => ({
+    creator: one(users, {
+      fields: [organizations.creatorId],
+      references: [users.id],
+    }),
+    members: many(organizationMembers),
+    roles: many(roles),
+  })
+);
+
+export const organizationMembersRelations = relations(
+  organizationMembers,
+  ({ one, many }) => ({
+    user: one(users, {
+      fields: [organizationMembers.userId],
+      references: [users.id],
+    }),
+    organization: one(organizations, {
+      fields: [organizationMembers.organizationId],
+      references: [organizations.id],
+    }),
+    roleMembers: many(roleMembers),
+  })
+);
+
+export const rolesRelations = relations(roles, ({ one, many }) => ({
+  organization: one(organizations, {
+    fields: [roles.organizationId],
+    references: [organizations.id],
+  }),
+  permissions: many(rolePermissions),
+  members: many(roleMembers),
+}));
+
+export const permissionsRelations = relations(permissions, ({ many }) => ({
+  roles: many(rolePermissions),
+}));
+
+export const rolePermissionsRelations = relations(
+  rolePermissions,
+  ({ one }) => ({
+    role: one(roles, {
+      fields: [rolePermissions.roleId],
+      references: [roles.id],
+    }),
+    permission: one(permissions, {
+      fields: [rolePermissions.permissionId],
+      references: [permissions.id],
+    }),
+  })
+);
+
+export const roleMembersRelations = relations(roleMembers, ({ one }) => ({
+  organizationMember: one(organizationMembers, {
+    fields: [roleMembers.organizationMemberId],
+    references: [organizationMembers.id],
+  }),
+  role: one(roles, { fields: [roleMembers.roleId], references: [roles.id] }),
+}));
+
+export const schema = {
+  users,
+  usersRelations,
+  roles,
+  rolesRelations,
+  organizations,
+  organizationMembers,
+  organizationMembersRelations,
+  roleMembers,
+  rolePermissions,
+  rolePermissionsRelations,
+  roleMembersRelations,
+  permissions,
+  applications,
+  applicationOrganizations,
+  // Add any other tables you’ve defined
+};
+
+export type DBSchema = typeof schema;
