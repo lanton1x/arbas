@@ -1,9 +1,9 @@
 import 'dotenv/config';
-import { db } from '../lib/db';
+import { createDb } from '../lib/db'; // ✅ import the factory
+import { schema } from '../lib/db/schema';
 import { users, roles, roleMembers } from '../lib/db/schema';
 import { eq } from 'drizzle-orm';
 import bcrypt from 'bcryptjs';
-import * as schema from '../lib/db/schema';
 
 async function seedSuperAdmin() {
   const email = process.env.SUPERADMIN_EMAIL;
@@ -16,7 +16,8 @@ async function seedSuperAdmin() {
 
   const passwordHash = await bcrypt.hash(password, 12);
 
-  const database = db(schema);
+  const connectionString = process.env.DATABASE_URL!;
+  const database = createDb({ connectionString, schema });
   // Check if SuperAdmin user already exists
   const [existingUser] = await database
     .select()
