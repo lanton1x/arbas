@@ -2,36 +2,41 @@ import { createYoga } from 'graphql-yoga';
 import { schema } from '../../../lib/graphql/schema';
 import { createContext } from '../../../lib/graphql/context';
 import type { Context } from '../../../lib/graphql/context';
+import type { YogaServerInstance } from 'graphql-yoga';
 
-let yoga: ReturnType<typeof createYoga<Context>>;
+let yoga:
+  | YogaServerInstance<Context, object>
+  | { handleRequest: (req: Request, ctx: Context) => Promise<Response> };
 
 try {
   // Create the Yoga server
-  yoga = createYoga({
+  yoga = createYoga<Context>({
     schema,
     graphqlEndpoint: '/api/graphql',
     landingPage: true,
-    context: async (initialContext) => {
+    context: async ({ request }) => {
       return await createContext({
-        request: initialContext.request,
-        res: {} as any, // Optional: remove if unused in your context
+        request,
+        res: undefined, // Optional: remove if unused in your context
       });
     },
   });
-
-  // Export handlers
-  const GET = async (req: Request, ctx: any) => yoga.handleRequest(req, ctx);
-  const POST = async (req: Request, ctx: any) => yoga.handleRequest(req, ctx);
 } catch (error) {
   console.error('Error setting up GraphQL Yoga server:', error);
   yoga = {
-    handleRequest: async () =>
-      new Response('GraphQL server failed to initialize', { status: 500 }),
-  } as any;
+    handleRequest: async (_req: Request, _ctx: Context) =>
+      new Response(
+        `GraphQL server failed to initialize; _req: ${_req} _ctx: ${_ctx}`,
+        { status: 500 }
+      ),
+  };
 }
 
-//export { yoga as GET, yoga as POST };
-export const GET = async (req: Request, ctx: any) =>
-  yoga.handleRequest(req, ctx);
-export const POST = async (req: Request, ctx: any) =>
-  yoga.handleRequest(req, ctx);
+// Export handlers for GET and POST requests
+export async function GET(req: Request, ctx: Context) {
+  return yoga.handleRequest(req, ctx);
+}
+
+export async function POST(req: Request, ctx: Context) {
+  return yoga.handleRequest(req, ctx);
+}

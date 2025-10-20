@@ -17,9 +17,11 @@ export const typeDefs = /* GraphQL */ `
     isSuperAdmin: Boolean!
     totpSecret: String
     is2FAEnabled: Boolean!
+    mustChangePassword: Boolean!
     organizations: [OrganizationMember!]!
     createdAt: String!
     updatedAt: String!
+    passwordChangedAt: String
   }
 
   type Organization {

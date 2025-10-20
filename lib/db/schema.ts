@@ -41,6 +41,7 @@ export const users = pgTable('users', {
   isSuperAdmin: boolean('is_superadmin').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  passwordChangedAt: timestamp('password_changed_at'), // to track password age
 });
 
 // Organizations table
@@ -129,7 +130,9 @@ export const roleMembers = pgTable('role_members', {
 });
 
 // Relations
-export const usersRelations = relations(users, ({ many, one }) => ({
+//export const usersRelations = relations(users, ({ many, one }) => ({
+export const usersRelations = relations(users, ({ many }) => ({
+  // removed one var
   organizationMembers: many(organizationMembers),
   createdOrganizations: many(organizations),
 }));

@@ -5,6 +5,7 @@ import {
   organizationMembers,
   roleMembers,
 } from '../db/schema';
+import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import jwt from 'jsonwebtoken';
 import { createDb } from '../db';
@@ -12,16 +13,26 @@ import { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { schema } from '../db/schema';
 import { NextApiResponse } from 'next';
 
+type OrganizationMembershipWithRoles = {
+  organizationMembers: typeof organizationMembers.$inferSelect;
+  organizations: typeof organizations.$inferSelect | null;
+  roleMembers: typeof roleMembers.$inferSelect | null;
+  roles: typeof roles.$inferSelect | null;
+};
+
 export type Context = {
   db: NodePgDatabase<typeof schema>;
   user: {
     id: string;
     email: string;
     isSuperAdmin: boolean;
-    organizationMembers: any[]; // Or a more specific type if you have one
+    organizationMembers: OrganizationMembershipWithRoles[]; // Or a more specific type if you have one
+    passwordChangedAt: Date | null;
   } | null;
   res?: NextApiResponse;
 };
+
+export type UserContextType = NonNullable<Context['user']>; // safe reusable user context type
 
 // Bootstrap SuperAdmin from environment variables if not present
 async function ensureSuperAdmin() {
@@ -76,9 +87,9 @@ async function ensureSuperAdmin() {
   }
 
   if (!existingSuperAdminUser) {
-    const bcrypt = require('bcryptjs');
     const passwordHash = await bcrypt.hash(superAdminPassword, 12);
-    const [userResult] = await database
+    //const [userResult] = await database
+    await database
       .insert(users)
       .values({
         email: superAdminEmail,
@@ -98,7 +109,7 @@ export async function createContext({
   res,
 }: {
   request: Request;
-  res?: any;
+  res?: NextApiResponse;
 }): Promise<Context> {
   const connectionString = process.env.DATABASE_URL!;
   const database = createDb({ connectionString, schema });
@@ -132,7 +143,12 @@ export async function createContext({
       if (userResult.length > 0) {
         // Get user's organization memberships with roles
         const orgMemberships = await database
-          .select()
+          .select({
+            organizationMembers: organizationMembers,
+            organizations,
+            roleMembers,
+            roles,
+          })
           .from(organizationMembers)
           .leftJoin(
             organizations,
@@ -151,7 +167,7 @@ export async function createContext({
         };
       }
     } catch (error) {
-      // Invalid token, user remains null
+      console.log('Invalid token, user remains null. Error:', error);
     }
   }
 

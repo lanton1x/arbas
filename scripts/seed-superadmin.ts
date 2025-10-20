@@ -40,7 +40,7 @@ async function seedSuperAdmin() {
     if (userResult && userResult.length > 0) {
       const user = userResult[0];
 
-      console.log('SuperAdmin user seeded:', email);
+      console.log('SuperAdmin user seeded: ', email, user.id);
 
       // Assign SuperAdmin role to the user
       const [superAdminRole] = await database

@@ -1,8 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
 
+export type Organization = {
+  id: string;
+  name: string;
+  domain: string;
+};
+
 export default function OrganizationPage() {
-  const [organizations, setOrganizations] = useState<any[]>([]);
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
   useEffect(() => {
     // Fetch organizations for the logged-in user (Admin or SuperAdmin)
     fetch('/api/graphql', {

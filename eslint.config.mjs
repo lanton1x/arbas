@@ -1,4 +1,3 @@
-import { defineConfig } from 'eslint/config';
 import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import globals from 'globals';
@@ -15,7 +14,17 @@ const compat = new FlatCompat({
   allConfig: js.configs.all,
 });
 
-export default defineConfig([
+const eslintConfig = [
+  {
+    ignores: [
+      'next-env.d.ts',
+      '.next/**',
+      'node_modules/**',
+      'drizzle/**',
+      '*.config.js',
+      '*.config.mjs',
+    ],
+  },
   ...compat.extends('eslint:recommended', 'next/core-web-vitals', 'prettier'),
   {
     files: ['**/*.ts', '**/*.tsx'],
@@ -37,4 +46,5 @@ export default defineConfig([
       '@typescript-eslint/no-explicit-any': 'warn',
     },
   },
-]);
+];
+export default eslintConfig;

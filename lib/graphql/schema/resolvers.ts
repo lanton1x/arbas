@@ -8,45 +8,61 @@ import {
 } from '../../db/schema';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import type { Context } from '../context';
+import type { Context, UserContextType } from '../context';
 import { eq, and, inArray, exists } from 'drizzle-orm';
 import { decrypt } from '@/lib/utils/crypto';
 import { authenticator } from 'otplib';
+
+const MAX_PASSWORD_AGE_DAYS = 29;
+// Helper function to check if password is expired
+function isPasswordExpired(passwordChangedAt: Date | null): boolean {
+  if (!passwordChangedAt) return true;
+  const ageInDays =
+    (Date.now() - passwordChangedAt.getTime()) / (1000 * 60 * 60 * 24);
+  return ageInDays > MAX_PASSWORD_AGE_DAYS;
+}
 
 // Helper function to check if a user is an Admin of an organization
 async function isAdminOfOrganization(
   userId: string,
   organizationId: string,
-  db: any
+  db: Context['db']
 ): Promise<boolean> {
   // Implement your logic to check if the user is an Admin of the organization
   // This might involve querying the database to check the user's roles in the organization
   // For example:
-  const [organizationMember] = await db
-    .select()
+  const roleResults = await db
+    .select({
+      role: roles,
+    })
     .from(organizationMembers)
+    .leftJoin(
+      roleMembers,
+      eq(organizationMembers.id, roleMembers.organizationMemberId)
+    )
+    .leftJoin(roles, eq(roleMembers.roleId, roles.id))
     .where(
       and(
         eq(organizationMembers.userId, userId),
         eq(organizationMembers.organizationId, organizationId)
       )
     );
-  if (!organizationMember) return false;
-  return organizationMember.roles.some((role: any) => role.name === 'Admin');
+
+  return roleResults.some(({ role }) => role?.name === 'Admin');
 }
 
 export const resolvers = {
   Query: {
-    me: async (_: any, __: any, context: Context) => {
+    me: async (_: unknown, __: unknown, context: Context) => {
       if (!context.user) {
         throw new Error('Not authenticated');
       }
       return context.user;
     },
-    users: async (_: any, __: any, context: Context) => {
+    users: async (_: unknown, __: unknown, context: Context) => {
       return await context.db.select().from(users);
     },
-    organizations: async (_: any, __: any, context: Context) => {
+    organizations: async (_: unknown, __: unknown, context: Context) => {
       console.log('Context: ', context);
       const userId = context.user?.id;
       // Check if the user is authenticated
@@ -95,7 +111,11 @@ export const resolvers = {
         .from(organizations)
         .where(inArray(organizations.id, organizationIds));
     },
-    organization: async (_: any, { id }: { id: string }, context: Context) => {
+    organization: async (
+      _: unknown,
+      { id }: { id: string },
+      context: Context
+    ) => {
       // Check if the user is a SuperAdmin or an Admin of the organization
       if (
         !context.user?.isSuperAdmin &&
@@ -113,10 +133,10 @@ export const resolvers = {
         .where(eq(organizations.id, id));
       return organization;
     },
-    roles: async (_: any, __: any, context: Context) => {
+    roles: async (_: unknown, __: unknown, context: Context) => {
       return await context.db.select().from(roles);
     },
-    permissions: async (_: any, __: any, context: Context) => {
+    permissions: async (_: unknown, __: unknown, context: Context) => {
       try {
         console.log('Attempting to fetch permissions from database');
         const result = await context.db.select().from(permissions);
@@ -137,11 +157,11 @@ export const resolvers = {
     },
   },
   User: {
-    organizations: (user: any) => user.organizationMembers || [],
+    organizations: (user: UserContextType) => user.organizationMembers || [],
   },
   Mutation: {
     register: async (
-      _: any,
+      _: unknown,
       { email, password }: { email: string; password: string },
       context: Context
     ) => {
@@ -174,7 +194,7 @@ export const resolvers = {
       return { token, refreshToken, user };
     },
     login: async (
-      _: any,
+      _: unknown,
       { email, password }: { email: string; password: string },
       context: Context
     ) => {
@@ -209,10 +229,19 @@ export const resolvers = {
         ]);
       }
 
-      return { token, refreshToken, user };
+      return {
+        token,
+        refreshToken,
+        user: {
+          email: user.email,
+          isSuperAdmin: user.isSuperAdmin,
+          is2FAEnabled: user.is2FAEnabled,
+          mustChangePassword: isPasswordExpired(user.passwordChangedAt),
+        },
+      };
     },
     enable2FA: async (
-      _: any,
+      _: unknown,
       { secret, totp }: { secret: string; totp: string },
       context: Context
     ) => {
@@ -236,9 +265,6 @@ export const resolvers = {
         token: totp,
         secret: secret,
       });
-      console.log('isValid', isValid);
-      console.log('totp', totp);
-      console.log('secret', secret);
       if (!isValid) throw new Error('Invalid TOTP code');
       // Update user
       await context.db
@@ -259,7 +285,11 @@ export const resolvers = {
       });
       return { token, refreshToken: '', user: { id: userId } };
     },
-    verify2FA: async (_: any, { totp }: { totp: string }, context: Context) => {
+    verify2FA: async (
+      _: unknown,
+      { totp }: { totp: string },
+      context: Context
+    ) => {
       const userId = context.user?.id;
       if (!userId) throw new Error('Not authenticated');
       const [user] = await context.db
@@ -282,7 +312,7 @@ export const resolvers = {
       return { token, refreshToken: '', user };
     },
     createOrganization: async (
-      _: any,
+      _: unknown,
       {
         name,
         domain,
@@ -316,7 +346,7 @@ export const resolvers = {
       const organization = orgResult[0];
       // Require Admin user creation
       // You may want to accept adminUser input in mutation args, but for now, create a default admin
-      const bcrypt = require('bcryptjs');
+      //const bcrypt = require('bcryptjs');
       const adminPassword = 'admin123'; // TODO: Admins must
       const passwordHash = await bcrypt.hash(adminPassword, 12);
       const adminEmailFinal =
@@ -359,7 +389,7 @@ export const resolvers = {
 
       return organization;
     },
-    logout: async (_: any, __: any, context: Context) => {
+    logout: async (_: unknown, __: unknown, context: Context) => {
       if (context.res) {
         context.res.setHeader('Set-Cookie', [
           `token=; HttpOnly; Secure; SameSite=Strict; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT`,

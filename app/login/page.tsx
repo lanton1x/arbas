@@ -11,6 +11,19 @@ import { toast } from 'sonner';
 import { GraphQLClient } from 'graphql-request';
 import { saveTOTPSecret } from './actions';
 
+type LoginResponse = {
+  login: {
+    token: string;
+    refreshToken: string;
+    user: {
+      email: string;
+      isSuperAdmin: boolean;
+      is2FAEnabled: boolean;
+      mustChangePassword: boolean;
+    };
+  };
+};
+
 const loginFormSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
@@ -49,18 +62,20 @@ export default function LoginPage() {
         mutation Login($email: String!, $password: String!) {
           login(email: $email, password: $password) {
             token
+            refreshToken
             user {
               email
               isSuperadmin
               is2faEnabled
+              mustChangePassword
             }
           }
         }
       `;
-      const response = await graphqlClient.request(loginMutation, values);
-      const { login } = response as any;
+      const response: LoginResponse = await graphqlClient.request(loginMutation, values);
+      const { login } = response;
 
-      if (login.user.isSuperadmin && !login.user.is2faEnabled) {
+      if (login.user.isSuperAdmin && !login.user.is2FAEnabled) {
         const { totpUri } = await saveTOTPSecret(values.email);
         setTotpUri(totpUri);
         setShowTotpForm(true);
@@ -77,9 +92,17 @@ export default function LoginPage() {
           toast.error('Login Failed', { description: result.error });
         } else {
           toast.success('Login Successful');
-          router.push('/');
+          // ✅ Enforce password/2FA flow
+          if (login.user.mustChangePassword) {
+            router.push('/change-password');
+          } else if (!login.user.is2FAEnabled) {
+            router.push('/setup-2fa');
+          } else {
+            router.push('/');
+          }
         }
       }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       toast.error('Login Error', {
         description: error.message || 'An unexpected error occurred.',
@@ -105,6 +128,7 @@ export default function LoginPage() {
         toast.success('Login Successful');
         router.push('/');
       }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
       toast.error('TOTP Error', {
         description: error.message || 'An unexpected error occurred.',
