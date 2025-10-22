@@ -26,6 +26,10 @@ import { pgTable, text, boolean, timestamp, json } from 'drizzle-orm/pg-core';
 import { relations } from 'drizzle-orm';
 
 // Users table
+// NOTE: `isSuperAdmin` identifies users with system-wide privileges.
+// SuperAdmins bypass organization membership and have access to all resources across all tenants.
+// This flag is used to short-circuit RBAC checks and grant full access to global operations.
+// SuperAdmin users are typically seeded during platform initialization and should be tightly controlled.
 export const users = pgTable('users', {
   id: text('id')
     .primaryKey()
@@ -39,6 +43,7 @@ export const users = pgTable('users', {
   totpSecret: text('totp_secret'),
   is2FAEnabled: boolean('is_2fa_enabled').notNull().default(false),
   isSuperAdmin: boolean('is_superadmin').notNull().default(false),
+  mustChangePassword: boolean('must_change_password').notNull().default(false),
   createdAt: timestamp('created_at').notNull().defaultNow(),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
   passwordChangedAt: timestamp('password_changed_at'), // to track password age
@@ -76,6 +81,11 @@ export const organizationMembers = pgTable('organization_members', {
 });
 
 // Roles table
+// NOTE: `isSystemRole` distinguishes global roles (e.g. SuperAdmin, Admin) from organization-scoped roles.
+// System roles are not tied to any specific organization and may operate across all tenants.
+// Organization-scoped roles (e.g. Editor, Viewer) must be linked to an `organizationId`, which links a role to a specific tenant, and is used to enforce role boundaries and permission scoping.
+// If null, the role is considered global (e.g. SuperAdmin) and applies across all organizations.
+// Combined with `isSystemRole`, it helps distinguish between tenant-bound and system-wide roles.
 export const roles = pgTable('roles', {
   id: text('id')
     .primaryKey()
@@ -91,6 +101,12 @@ export const roles = pgTable('roles', {
 });
 
 // Permissions table
+// NOTE: `scope` defines the boundary within which a permission applies.
+// Common values include 'organization', 'own', and 'project'.
+// - 'organization': applies to all resources within the user's organization
+// - 'own': applies only to resources owned by the user (e.g. profile)
+// - 'project': applies to resources within a specific project context (if applicable)
+// This field is critical for enforcing multi-tenant isolation and granular access control.
 export const permissions = pgTable('permissions', {
   id: text('id')
     .primaryKey()
@@ -116,6 +132,10 @@ export const rolePermissions = pgTable('role_permissions', {
 });
 
 // Role members junction table
+// NOTE: `organizationMemberId` is nullable by design.
+// This allows system-wide roles (e.g. SuperAdmin) to exist without being tied to a specific organization.
+// SuperAdmin users operate above tenant boundaries and do not require an organization membership.
+// All other roles must be scoped to an organization via `organizationMemberId`.
 export const roleMembers = pgTable('role_members', {
   id: text('id')
     .primaryKey()

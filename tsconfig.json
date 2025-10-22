@@ -1,6 +1,10 @@
 {
   "compilerOptions": {
-    "lib": ["dom", "dom.iterable", "es6"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "es6"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,12 +23,15 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./*"]
+      "@/*": [
+        "./*"
+      ]
     },
     "target": "ES2017"
   },
   "include": [
-    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
     "app/**/*",
     "app/accessdenied/**/*",
     "app/api/**/*",
@@ -38,9 +45,12 @@
     "lib/graphql/**/*",
     "lib/graphql/schema/**/*",
     "lib/utils/**/*",
+    "next-env.d.ts",
     "scripts/**/*",
-    "**/*.ts",
-    "**/*.tsx"
+    ".next/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "drizzle"]
+  "exclude": [
+    "node_modules",
+    "drizzle"
+  ]
 }

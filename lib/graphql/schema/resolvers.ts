@@ -6,6 +6,7 @@ import {
   organizationMembers,
   roleMembers,
 } from '../../db/schema';
+import { getSession } from '../resolvers/getSession';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import type { Context, UserContextType } from '../context';
@@ -59,6 +60,7 @@ export const resolvers = {
       }
       return context.user;
     },
+    getSession,
     users: async (_: unknown, __: unknown, context: Context) => {
       return await context.db.select().from(users);
     },

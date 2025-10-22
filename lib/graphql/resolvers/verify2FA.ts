@@ -2,7 +2,11 @@ import { eq } from 'drizzle-orm';
 import { users } from '@/lib/db/schema';
 import { db } from '@/lib/db';
 import { decrypt } from '@/lib/utils/crypto';
-import { generateToken, formatAuthCookies } from '@/lib/auth/token';
+import {
+  generateToken,
+  formatAuthCookies,
+  generateRefreshToken,
+} from '@/lib/auth/token';
 import type { Context } from '../context';
 import { authenticator } from 'otplib';
 
@@ -27,10 +31,11 @@ export async function verify2FA(
   if (!isValid) throw new Error('Invalid TOTP code');
 
   const token = generateToken(userId);
+  const refreshToken = generateRefreshToken(userId);
 
   if (context.res) {
-    context.res.setHeader('Set-Cookie', formatAuthCookies(token, ''));
+    context.res.setHeader('Set-Cookie', formatAuthCookies(token, refreshToken));
   }
 
-  return { token, refreshToken: '', user };
+  return { token, refreshToken, user };
 }

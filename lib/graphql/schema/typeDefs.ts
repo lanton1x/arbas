@@ -19,9 +19,17 @@ export const typeDefs = /* GraphQL */ `
     is2FAEnabled: Boolean!
     mustChangePassword: Boolean!
     organizations: [OrganizationMember!]!
+    organizationMembers: [OrganizationMembership!]!
     createdAt: String!
     updatedAt: String!
     passwordChangedAt: String
+  }
+
+  type OrganizationMembership {
+    organizationMembers: [OrganizationMember!]!
+    organizations: Organization
+    roleMembers: RoleMember
+    roles: Role
   }
 
   type Organization {
@@ -81,12 +89,17 @@ export const typeDefs = /* GraphQL */ `
   }
 
   type Query {
+    getSession: AuthPayload!
     me: User
     users: [User!]!
     organizations: [Organization!]! # Get all or managed organizations
     organization(id: ID!): Organization # Get a specific organization
     roles: [Role!]!
     permissions: [Permission!]!
+  }
+
+  type SessionPayload {
+    user: User!
   }
 
   type Mutation {

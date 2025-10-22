@@ -3,6 +3,7 @@ import { schema } from '../../../lib/graphql/schema';
 import { createContext } from '../../../lib/graphql/context';
 import type { Context } from '../../../lib/graphql/context';
 import type { YogaServerInstance } from 'graphql-yoga';
+import type { NextRequest } from 'next/server';
 
 let yoga:
   | YogaServerInstance<Context, object>
@@ -33,10 +34,10 @@ try {
 }
 
 // Export handlers for GET and POST requests
-export async function GET(req: Request, ctx: Context) {
-  return yoga.handleRequest(req, ctx);
+export async function GET(req: NextRequest) {
+  return yoga.handleRequest(req, {} as Context);
 }
 
-export async function POST(req: Request, ctx: Context) {
-  return yoga.handleRequest(req, ctx);
+export async function POST(req: Request) {
+  return yoga.handleRequest(req, {} as Context);
 }

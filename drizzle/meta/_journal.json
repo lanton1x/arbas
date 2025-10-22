@@ -50,6 +50,13 @@
       "when": 1758059661896,
       "tag": "0006_mixed_lockjaw",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1761088204628,
+      "tag": "0007_new_ronan",
+      "breakpoints": true
     }
   ]
 }

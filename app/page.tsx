@@ -1,39 +1,27 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useSession } from '@/lib/hooks/useSession';
 import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Users, Shield, Settings, BarChart3 } from "lucide-react"
 
-// Helper to get cookie value by name
-function getCookie(name: string) {
-  if (typeof document === 'undefined') return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) return parts.pop()?.split(';').shift();
-  return null;
-}
-
 export default function Dashboard() {
   const router = useRouter();
-  const [loading, setLoading] = useState(true);
+  const { user, loading } = useSession();
 
   useEffect(() => {
-    // Check for JWT token in cookies
-    const token = getCookie('token');
-    if (!token) {
+    if (!loading && !user) {
       router.replace('/login');
-    } else {
-      setLoading(false);
     }
-  }, [router]);
+  }, [loading, user, router]);
 
   if (loading) {
     // Optionally show a loading spinner while checking auth
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <span>Loading...</span>
+        <span>Loading session...</span>
       </div>
     );
   }
