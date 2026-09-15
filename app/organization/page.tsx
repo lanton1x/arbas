@@ -1,11 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-
-export type Organization = {
-  id: string;
-  name: string;
-  domain: string;
-};
+import type { Organization } from '@/lib/graphql/types/organizationTypes';
 
 export default function OrganizationPage() {
   const [organizations, setOrganizations] = useState<Organization[]>([]);

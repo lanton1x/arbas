@@ -1,49 +1,60 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { GraphQLClient } from 'graphql-request';
+import { useRouter, usePathname } from 'next/navigation';
+import { safeGetSession } from '@/lib/session/safeGetSession';
+import type { SessionResult } from '@/lib/graphql/types/sessionTypes';
 
-const graphqlHost =
-  process.env.NEXT_PUBLIC_GRAPHQL_HOST || 'http://localhost:3002';
-const graphqlClient = new GraphQLClient(`${graphqlHost}/api/graphql`, {
-  credentials: 'include',
-});
-
-type SessionResponse = {
-  getSession: {
-    user: {
-      id: string;
-      email: string;
-      isSuperAdmin: boolean;
-      mustChangePassword: boolean;
-      is2FAEnabled: boolean;
-      organizationMembers: unknown[]; // refine if needed
-    };
-  };
-};
-
-export function useSession() {
-  const [user, setUser] = useState<
-    SessionResponse['getSession']['user'] | null
-  >(null);
-  const [loading, setLoading] = useState(true);
+export function useSession(): SessionResult {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [sessionResult, setSessionResult] = useState<SessionResult>({
+    session: null,
+    loading: true,
+  });
 
   useEffect(() => {
-    const fetchSession = async () => {
-      try {
-        const query = `query { getSession { user { id email isSuperAdmin mustChangePassword is2FAEnabled } } }`;
-        const data: SessionResponse = await graphqlClient.request(query);
-        setUser(data.getSession.user);
-      } catch (error) {
-        console.error('Session fetch failed:', error);
-        setUser(null);
-      } finally {
-        setLoading(false);
+    let mounted = true;
+
+    async function fetchSession() {
+      const result = await safeGetSession();
+      if (mounted) {
+        setSessionResult(result);
       }
-    };
+    }
 
     fetchSession();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  return { user, loading };
+  // Transitional gating logic
+  useEffect(() => {
+    const { session, loading } = sessionResult;
+    if (loading || !session) return;
+
+    const user = session.user;
+    const mustChange = Boolean(user?.mustChangePassword);
+    const needs2FA =
+      Boolean(user?.is2FAEnabled) &&
+      session.authState === 'TWO_FACTOR_REQUIRED';
+
+    if (session.status === 'UNAUTHENTICATED' && pathname !== '/login') {
+      router.replace('/login');
+      return;
+    }
+    if (mustChange && pathname !== '/change-password') {
+      router.replace('/change-password');
+      return;
+    }
+    if (needs2FA && pathname !== '/verify-2fa') {
+      router.replace('/verify-2fa');
+      return;
+    }
+    // Otherwise, stay on current page
+  }, [sessionResult, pathname, router]);
+
+  return sessionResult;
 }

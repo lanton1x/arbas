@@ -210,8 +210,6 @@ query TestSeeding {
 • users should include:
 ⁠◦ Your SuperAdmin user with email matching .env.local
 ⁠◦ isSuperAdmin: true, isActive: true
-• roleMembers should include:
-⁠◦ A record linking the SuperAdmin user to the SuperAdmin role
 
 ### Other GraphQL Recommended Tools
 

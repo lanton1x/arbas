@@ -7,6 +7,7 @@ export const typeDefs = /* GraphQL */ `
     createdAt: String!
     updatedAt: String!
   }
+
   type User {
     id: ID!
     email: String!
@@ -18,24 +19,24 @@ export const typeDefs = /* GraphQL */ `
     totpSecret: String
     is2FAEnabled: Boolean!
     mustChangePassword: Boolean!
-    organizations: [OrganizationMember!]!
-    organizationMembers: [OrganizationMembership!]!
+    organizations: [Organization!]!
+    organizationMembers: [OrganizationMember!]!
     createdAt: String!
     updatedAt: String!
     passwordChangedAt: String
   }
 
-  type OrganizationMembership {
-    organizationMembers: [OrganizationMember!]!
-    organizations: Organization
-    roleMembers: RoleMember
-    roles: Role
+  type RoleMember {
+    id: ID!
+    roleId: String!
+    organizationMemberId: String!
   }
 
   type Organization {
     id: ID!
     name: String!
     domain: String
+    adminId: String! # ID of the user who is the org's admin
     members: [OrganizationMember!]!
     roles: [Role!]!
     settings: OrganizationSettings!
@@ -46,8 +47,8 @@ export const typeDefs = /* GraphQL */ `
   type OrganizationMember {
     id: ID!
     user: User!
-    organization: Organization!
-    roles: [Role!]!
+    organization: Organization
+    roles: [Role!]
     joinedAt: String!
   }
 
@@ -82,33 +83,83 @@ export const typeDefs = /* GraphQL */ `
     updatedAt: String!
   }
 
+  # Unified auth payload used by all auth mutations
   type AuthPayload {
-    token: String!
-    refreshToken: String!
+    token: String
+    refreshToken: String
     user: User!
+    requires2FA: Boolean!
+    otpauthUri: String
+    requiresPasswordChange: Boolean!
   }
 
+  type AuthState {
+    isAuthenticated: Boolean!
+    mustChangePassword: Boolean!
+    user: User
+  }
+
+  scalar JSON
+
   type Query {
-    getSession: AuthPayload!
+    getSession: Session!
     me: User
     users: [User!]!
+    user(id: ID!): User
     organizations: [Organization!]! # Get all or managed organizations
     organization(id: ID!): Organization # Get a specific organization
     roles: [Role!]!
     permissions: [Permission!]!
+    authState: AuthState!
   }
 
-  type SessionPayload {
-    user: User!
+  enum SessionStatus {
+    AUTHENTICATED
+    UNAUTHENTICATED
+    EXPIRED
   }
 
+  enum AuthStateEnum {
+    AUTHENTICATED
+    PASSWORD_CHANGE_REQUIRED
+    TWO_FACTOR_REQUIRED
+  }
+
+  type AccessibleOrganization {
+    id: ID!
+    name: String!
+  }
+
+  type SessionUser {
+    id: ID!
+    email: String!
+    fistName: String
+    lastName: String
+    isSuperAdmin: Boolean!
+    is2FAEnabled: Boolean!
+    mustChangePassword: Boolean!
+    accessibleOrganizations: [AccessibleOrganization!]!
+  }
+
+  type Session {
+    status: SessionStatus!
+    authState: AuthStateEnum!
+    user: SessionUser
+  }
+
+  # Mutations unified to AuthPayload
   type Mutation {
     register(email: String!, username: String!, password: String!): AuthPayload!
     login(email: String!, password: String!): AuthPayload!
     refreshToken(refreshToken: String!): AuthPayload!
     enable2FA(secret: String!, totp: String!): AuthPayload!
     verify2FA(totp: String!): AuthPayload!
-
+    changePassword(
+      userId: ID!
+      oldPassword: String!
+      newPassword: String!
+    ): AuthPayload!
+    logout: Boolean!
     createOrganization(
       name: String!
       domain: String
@@ -127,6 +178,40 @@ export const typeDefs = /* GraphQL */ `
       organizationId: ID!
       roleId: ID!
     ): OrganizationMember!
-    logout: Boolean!
+  }
+
+  type SecurityEvent {
+    id: ID!
+    entityId: String!
+    entityType: String! # 'user' |  'organization' | 'system' |  'application' | 'other'
+    eventType: String!
+    timestamp: String!
+    ip: String
+    metadata: JSON!
+  }
+
+  input SecurityEventFilterInput {
+    entityId: String
+    entityType: String
+    eventType: String
+    startDate: String
+    endDate: String
+  }
+
+  input PaginationInput {
+    offset: Int
+    limit: Int
+  }
+
+  type SecurityEventResult {
+    events: [SecurityEvent!]!
+    totalCount: Int!
+  }
+
+  extend type Query {
+    securityEvents(
+      filter: SecurityEventFilterInput
+      pagination: PaginationInput
+    ): SecurityEventResult!
   }
 `;

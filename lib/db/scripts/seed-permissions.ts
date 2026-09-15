@@ -96,7 +96,7 @@ async function seedPermissionsAndRoles() {
         and(
           eq(p.resource, perm.resource),
           eq(p.action, perm.action),
-          eq(p.scope, perm.scope)
+          eq(p.scope, perm.scope),
         ),
     });
 
@@ -111,15 +111,15 @@ async function seedPermissionsAndRoles() {
 
   const roleData = [
     {
-      name: 'SuperAdmin',
-      description: 'Can manage all organizations and users',
-      organizationId: null,
+      name: 'Admin',
+      description: 'Can manage users and roles within their organization',
+      organizationId: null, // role type; org-scoped instances created elsewhere
       isSystemRole: true,
     },
     {
-      name: 'Admin',
-      description: 'Can manage users and roles within their organization',
-      organizationId: null,
+      name: 'System Auditor',
+      description: 'Can read audit logs across all organizations',
+      organizationId: null, // global role
       isSystemRole: true,
     },
   ];

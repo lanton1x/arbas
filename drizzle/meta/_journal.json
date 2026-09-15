@@ -57,6 +57,20 @@
       "when": 1761088204628,
       "tag": "0007_new_ronan",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1763498534580,
+      "tag": "0008_special_doorman",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1764721361284,
+      "tag": "0009_heavy_black_tom",
+      "breakpoints": true
     }
   ]
 }

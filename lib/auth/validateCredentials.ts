@@ -1,19 +1,28 @@
-import { eq } from 'drizzle-orm';
-import { users } from '@/lib/db/schema';
+// lib/auth/validateCredentials.ts
 import { db } from '@/lib/db';
 import bcrypt from 'bcryptjs';
+import type { DbUser } from '../graphql/types/userTypes';
 
-export async function validateCredentials(email: string, password: string) {
-  const [user] = await db.select().from(users).where(eq(users.email, email));
+export async function validateCredentials(
+  email: string,
+  password: string,
+  marker?: string,
+): Promise<{ user: DbUser | null; isValid: boolean }> {
+  console.log(`validateCredentials ${marker ?? 'default'}] email:`, email);
+  const user =
+    (await db.query.users.findFirst({
+      where: (u, { eq }) => eq(u.email, email),
+    })) ?? null;
 
   if (!user) {
-    throw new Error('Invalid email or password');
+    console.warn('validateCredentials: User not found for email:', email);
+    return { user: null, isValid: false };
   }
-
+  // user found, now check password
   const isValid = await bcrypt.compare(password, user.passwordHash);
   if (!isValid) {
-    throw new Error('Invalid email or password');
+    console.warn('validateCredentials: Invalid password for email:', email);
   }
 
-  return user;
+  return { user, isValid };
 }

@@ -4,23 +4,24 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'react-qr-code';
-import { toast } from 'sonner';
 import { GraphQLClient } from 'graphql-request';
-import { saveTOTPSecret } from './actions';
+import { showToast } from '@/lib/utils/toastHelper';
 
-type LoginResponse = {
-  login: {
-    token: string;
-    refreshToken: string;
-    user: {
-      email: string;
-      isSuperAdmin: boolean;
-      is2FAEnabled: boolean;
-      mustChangePassword: boolean;
-    };
+type AuthResponse = {
+  token: string | null;
+  refreshToken: string | null;
+  requires2FA: boolean;
+  requiresPasswordChange: boolean;
+  otpauthUri?: string | null;
+  user: {
+    id: string;
+    email: string;
+    isSuperAdmin: boolean;
+    is2FAEnabled: boolean;
+    mustChangePassword: boolean;
+    accessibleOrganizations?: { id: string; name: string }[];
   };
 };
 
@@ -37,10 +38,9 @@ export default function LoginPage() {
   const router = useRouter();
   const [showTotpForm, setShowTotpForm] = useState(false);
   const [totpUri, setTotpUri] = useState('');
-  const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const graphqlHost = process.env.NEXT_PUBLIC_GRAPHQL_HOST || 'http://localhost:3002';
+  const graphqlHost = process.env.NEXT_PUBLIC_GRAPHQL_HOST || 'http://localhost:3000';
   const graphqlClient = new GraphQLClient(`${graphqlHost}/api/graphql`);
 
   const loginForm = useForm<z.infer<typeof loginFormSchema>>({
@@ -55,57 +55,57 @@ export default function LoginPage() {
 
   async function handleLoginSubmit(values: z.infer<typeof loginFormSchema>) {
     setIsLoading(true);
-    setEmail(values.email);
-
     try {
-      const loginMutation = `
-        mutation Login($email: String!, $password: String!) {
-          login(email: $email, password: $password) {
-            token
-            refreshToken
-            user {
-              email
-              isSuperadmin
-              is2faEnabled
-              mustChangePassword
-            }
-          }
-        }
-      `;
-      const response: LoginResponse = await graphqlClient.request(loginMutation, values);
-      const { login } = response;
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values),
+      });
 
-      if (login.user.isSuperAdmin && !login.user.is2FAEnabled) {
-        const { totpUri } = await saveTOTPSecret(values.email);
-        setTotpUri(totpUri);
-        setShowTotpForm(true);
-        toast('2FA required', {
-          description: 'Scan the QR code to set up two-factor authentication.',
-        });
-      } else {
-        const result = await signIn('credentials', {
-          redirect: false,
-          ...values,
-        });
+      const data = await res.json();
 
-        if (result?.error) {
-          toast.error('Login Failed', { description: result.error });
-        } else {
-          toast.success('Login Successful');
-          // ✅ Enforce password/2FA flow
-          if (login.user.mustChangePassword) {
-            router.push('/change-password');
-          } else if (!login.user.is2FAEnabled) {
-            router.push('/setup-2fa');
-          } else {
-            router.push('/');
-          }
-        }
+      if (!res.ok) {
+        showToast('error', {
+          title: 'Login error',
+          description: data.error || 'Invalid credentials',
+        });
+        return;
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (error: any) {
-      toast.error('Login Error', {
-        description: error.message || 'An unexpected error occurred.',
+
+      // --- Handle password reset requirement  ---
+      if (data.requiresPasswordChange) {
+        showToast('info', {
+          title: 'Password reset required',
+          description: 'Please change your password before continuing.',
+        });
+        router.push('/change-password');
+        return;
+      }
+
+      // --- Handle 2FA requirement ---
+      if (data.requires2FA) {
+        setShowTotpForm(true);
+        setTotpUri(data.otpauthUri ?? '');
+        showToast('info', {
+          title: 'Two-factor authentication',
+          description: data.otpauthUri
+            ? 'Scan the QR code and enter your 6-digit code.'
+            : 'Enter your 6-digit code to   complete login.',
+        });
+        return;
+      }
+
+      // --- Normal login ---
+      showToast('success', {
+        title: 'Login successful',
+        description: `Welcome back, ${data.user.email}`,
+      });
+
+      router.push('/');
+    } catch (err: unknown) {
+      showToast('error', {
+        title: 'Login error',
+        description: err instanceof Error ? err.message : 'Unexpected error',
       });
     } finally {
       setIsLoading(false);
@@ -114,24 +114,43 @@ export default function LoginPage() {
 
   async function handleTotpSubmit(values: z.infer<typeof totpFormSchema>) {
     setIsLoading(true);
-
     try {
-      const result = await signIn('credentials', {
-        redirect: false,
-        email,
-        totp: values.totp,
-      });
+      const mutation = `
+        mutation Verify2FA($totp: String!) {
+          verify2FA(totp: $totp) {
+            token
+            refreshToken
+            user { id email mustChangePassword is2FAEnabled isSuperAdmin accessibleOrganizations { id name } }
+            requires2FA
+            requiresPasswordChange
+          }
+        }
+      `;
+      const { verify2FA }: { verify2FA: AuthResponse } = await graphqlClient.request(mutation, values);
 
-      if (result?.error) {
-        toast.error('TOTP Validation Failed', { description: result.error });
+      if (verify2FA.token && verify2FA.refreshToken) {
+        localStorage.setItem('token', verify2FA.token);
+        localStorage.setItem('refreshToken', verify2FA.refreshToken);
+      }
+
+      showToast('success', {
+        title: '2FA verified',
+        description: 'Login successful',
+      });
+      setShowTotpForm(false);
+      setTotpUri('');
+      loginForm.reset();
+      totpForm.reset();
+
+      if (verify2FA.user.mustChangePassword) {
+        router.push('/change-password');
       } else {
-        toast.success('Login Successful');
         router.push('/');
       }
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (error: any) {
-      toast.error('TOTP Error', {
-        description: error.message || 'An unexpected error occurred.',
+    } catch (err: unknown) {
+      showToast('error', {
+        title: 'Verification error',
+        description: err instanceof Error ? err.message : 'Unexpected error',
       });
     } finally {
       setIsLoading(false);
@@ -139,33 +158,46 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex justify-center items-center min-h-screen bg-gray-100">
-      <div className="w-full max-w-sm bg-white rounded-xl shadow-lg p-6">
-        <h2 className="text-2xl font-bold text-center mb-4">
-          {showTotpForm ? '2FA Required' : 'Welcome'}
-        </h2>
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 space-y-6">
+        <div className="space-y-2 text-center">
+          <h1 className="text-2xl font-bold tracking-tight">
+            {showTotpForm ? 'Two-factor authentication' : 'Welcome back'}
+          </h1>
+          <p className="text-sm text-gray-600">
+            {showTotpForm
+              ? 'Secure your account by verifying your identity.'
+              : 'Sign in to continue to your dashboard.'}
+          </p>
+        </div>
 
         {showTotpForm ? (
-          <div className="flex flex-col items-center space-y-4">
-            <p className="text-sm text-center">
-              Scan the QR code with your authenticator app.
-            </p>
-            <div className="p-4 bg-white rounded-lg shadow-inner">
-              <QRCode value={totpUri} size={200} />
-            </div>
+          <div className="space-y-6">
+            {totpUri && (
+              <div className="flex flex-col items-center space-y-3">
+                <p className="text-sm text-gray-600">Scan the QR code with your authenticator app:</p>
+                <div className="p-4 bg-gray-100 rounded-lg shadow-inner">
+                  <QRCode value={totpUri} size={180} />
+                </div>
+              </div>
+            )}
+
             <form
               onSubmit={totpForm.handleSubmit(handleTotpSubmit)}
-              className="space-y-4 w-full"
+              className="space-y-4"
+              aria-label="Two-factor verification form"
             >
               <div>
-                <label className="block text-sm font-medium mb-1">
-                  Verification Code
+                <label className="block text-sm font-medium mb-1" htmlFor="totp">
+                  Verification code
                 </label>
                 <input
+                  id="totp"
                   type="text"
                   placeholder="Enter your 6-digit code"
                   {...totpForm.register('totp')}
                   className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  aria-invalid={!!totpForm.formState.errors.totp}
                 />
                 {totpForm.formState.errors.totp && (
                   <p className="text-sm text-red-600 mt-1">
@@ -178,7 +210,7 @@ export default function LoginPage() {
                 disabled={isLoading}
                 className="w-full bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 transition"
               >
-                {isLoading ? 'Verifying...' : 'Verify Code'}
+                {isLoading ? 'Verifying…' : 'Verify code'}
               </button>
             </form>
           </div>
@@ -186,14 +218,21 @@ export default function LoginPage() {
           <form
             onSubmit={loginForm.handleSubmit(handleLoginSubmit)}
             className="space-y-4"
+            autoComplete="off"
+            aria-label="Login form"
           >
             <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
+              <label className="block text-sm font-medium mb-1" htmlFor="email">
+                Email
+              </label>
               <input
+                id="email"
                 type="email"
                 placeholder="johndoe@example.com"
+                autoComplete="new-email"
                 {...loginForm.register('email')}
                 className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                aria-invalid={!!loginForm.formState.errors.email}
               />
               {loginForm.formState.errors.email && (
                 <p className="text-sm text-red-600 mt-1">
@@ -202,12 +241,17 @@ export default function LoginPage() {
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Password</label>
+              <label className="block text-sm font-medium mb-1" htmlFor="password">
+                Password
+              </label>
               <input
+                id="password"
                 type="password"
                 placeholder="••••••••"
+                autoComplete="new-password"
                 {...loginForm.register('password')}
                 className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                aria-invalid={!!loginForm.formState.errors.password}
               />
               {loginForm.formState.errors.password && (
                 <p className="text-sm text-red-600 mt-1">
@@ -220,7 +264,7 @@ export default function LoginPage() {
               disabled={isLoading}
               className="w-full bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 transition"
             >
-              {isLoading ? 'Logging in...' : 'Log in'}
+              {isLoading ? 'Logging in…' : 'Log in'}
             </button>
           </form>
         )}
